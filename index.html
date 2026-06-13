@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>アルファベット対称なかま分け</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Noto Sans JP) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Canvas Confetti (お祝い紙吹雪) -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  
+  <style>
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+    }
+    /* 3Dアニメーション用の設定 */
+    .perspective-container {
+      perspective: 1000px;
+    }
+    .backface-visible {
+      backface-visibility: visible;
+    }
+    /* カードのふわふわアニメーション */
+    @keyframes pulse-slow {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+    .pulse-animation {
+      animation: pulse-slow 2s infinite ease-in-out;
+    }
+    /* スライダーの見た目カスタマイズ */
+    input[type="range"]::-webkit-slider-thumb {
+      background: #10b981;
+      border: 2px solid white;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- ヘッダー -->
+  <header class="bg-emerald-600 text-white shadow-md py-4 px-6 sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="bg-white text-emerald-600 p-2 rounded-lg shadow-inner">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl md:text-2xl font-black tracking-wider flex items-center gap-2">
+            アルファベット対称なかま分け
+          </h1>
+          <p class="text-xs text-emerald-100 font-bold">小学校6年生 算数「対称（たいしょう）な図形」</p>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="openHelpModal()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2 px-4 rounded-lg text-sm flex items-center gap-1.5 transition-colors">
+          <i data-lucide="help-circle" class="w-4 h-4"></i> 対称ってなぁに？
+        </button>
+        <button onclick="resetGame(true)" class="bg-amber-50 hover:bg-amber-600 text-white font-bold py-2 px-4 rounded-lg text-sm flex items-center gap-1.5 transition-colors">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i> はじめから（シャッフル）
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-grow max-w-6xl w-full mx-auto p-4 md:p-6 flex flex-col gap-6">
+
+    <!-- 操作ナビゲーションバー（タップ移動時のガイド） -->
+    <div id="selection-guide" class="bg-blue-50 border-2 border-blue-200 rounded-xl p-3 flex items-center justify-between hidden transition-all duration-300">
+      <div class="flex items-center gap-3">
+        <span class="animate-bounce flex h-3 w-3 relative">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
+        </span>
+        <p class="text-sm md:text-base font-bold text-blue-800 flex items-center gap-2">
+          今、アルファベット <span id="guide-letter" class="w-8 h-8 inline-block bg-white border border-blue-300 p-0.5 rounded shadow-sm"></span> を選んでいます。入れたい部屋をタッチしてね！
+        </p>
+      </div>
+      <button onclick="clearSelection()" class="text-blue-500 hover:text-blue-700 font-bold text-sm bg-white border border-blue-200 py-1 px-3 rounded-lg shadow-sm">
+        えらびなおす
+      </button>
+    </div>
+
+    <!-- アルファベットおきば (Pool) -->
+    <section class="bg-white rounded-2xl shadow-md border border-slate-200 p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="bg-slate-100 text-slate-700 text-xs font-black px-2.5 py-1 rounded-full uppercase">POOL</span>
+          <h2 class="text-lg font-black text-slate-700 flex items-center gap-1.5">
+            アルファベットおきば <span id="pool-count" class="text-sm font-bold text-slate-500">(26)</span>
+          </h2>
+        </div>
+        <p class="text-xs md:text-sm text-slate-500 font-medium">
+          ※カードをえらんで、下の部屋をタッチしても動かせるよ！「🔍」で対称性をたしかめよう！
+        </p>
+      </div>
+
+      <!-- アルファベットカード一覧 -->
+      <div id="alphabet-pool" class="flex flex-wrap gap-3 p-3 bg-slate-50 rounded-xl min-h-[80px] justify-center items-center border border-dashed border-slate-200" ondragover="allowDrop(event)" ondrop="handleDrop(event, 'pool')" onclick="handleContainerClick('pool')">
+        <!-- JSでカードを挿入 -->
+      </div>
+    </section>
+
+    <!-- なかまの部屋 (4つの分類エリア) -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      
+      <!-- 部屋1: 線対称だけ -->
+      <div class="bg-rose-50/60 hover:bg-rose-50 border-2 border-rose-200 rounded-2xl p-5 shadow-sm transition-all flex flex-col min-h-[220px]" ondragover="allowDrop(event)" ondrop="handleDrop(event, 'line-only')" onclick="handleContainerClick('line-only')">
+        <div class="flex items-center justify-between mb-3 pb-2 border-b border-rose-200">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-full bg-rose-500 flex items-center justify-center text-white font-black text-sm shadow">1</div>
+            <div>
+              <h3 class="font-black text-rose-800 text-base md:text-lg flex items-center gap-1">
+                <ruby>線対称<rt>せんたいしょう</rt></ruby>だけ
+              </h3>
+              <p class="text-[10px] md:text-xs text-rose-600 font-bold">半分に折るとぴったり重なるもの</p>
+            </div>
+          </div>
+          <span id="room-line-count" class="bg-rose-200 text-rose-800 font-black text-xs px-2.5 py-1 rounded-full">0個</span>
+        </div>
+        <div id="room-line-only" class="flex-grow flex flex-wrap gap-2.5 content-start p-2 rounded-xl transition-colors duration-200">
+          <!-- カードがここに入る -->
+        </div>
+        <!-- 部屋のヒント表示 -->
+        <div class="mt-3 pt-2 border-t border-rose-100 flex flex-col gap-1.5">
+          <button onclick="toggleHint('line-only')" class="text-rose-700 hover:text-rose-900 font-bold text-xs flex items-center gap-1 self-start">
+            <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i> この部屋のヒントをみる
+          </button>
+          <div id="hint-line-only" class="hidden text-xs text-rose-800 bg-white/85 p-2 rounded-lg border border-rose-100 font-semibold leading-relaxed">
+            正解は全部で <span class="text-rose-600 font-black text-sm mx-0.5">12</span> 個あるよ！ (たて対称が7つ、よこ対称が5つ)
+            <div id="feedback-line-only" class="text-[11px] mt-1 text-slate-500 hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 部屋2: 点対称だけ -->
+      <div class="bg-blue-50/60 hover:bg-blue-50 border-2 border-blue-200 rounded-2xl p-5 shadow-sm transition-all flex flex-col min-h-[220px]" ondragover="allowDrop(event)" ondrop="handleDrop(event, 'point-only')" onclick="handleContainerClick('point-only')">
+        <div class="flex items-center justify-between mb-3 pb-2 border-b border-blue-200">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-black text-sm shadow">2</div>
+            <div>
+              <h3 class="font-black text-blue-800 text-base md:text-lg flex items-center gap-1">
+                <ruby>点対称<rt>てんたいしょう</rt></ruby>だけ
+              </h3>
+              <p class="text-[10px] md:text-xs text-blue-600 font-bold">180度まわすとぴったり重なるもの</p>
+            </div>
+          </div>
+          <span id="room-point-count" class="bg-blue-200 text-blue-800 font-black text-xs px-2.5 py-1 rounded-full">0個</span>
+        </div>
+        <div id="room-point-only" class="flex-grow flex flex-wrap gap-2.5 content-start p-2 rounded-xl transition-colors duration-200">
+          <!-- カードがここに入る -->
+        </div>
+        <!-- 部屋のヒント表示 -->
+        <div class="mt-3 pt-2 border-t border-blue-100 flex flex-col gap-1.5">
+          <button onclick="toggleHint('point-only')" class="text-blue-700 hover:text-blue-900 font-bold text-xs flex items-center gap-1 self-start">
+            <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i> この部屋のヒントをみる
+          </button>
+          <div id="hint-point-only" class="hidden text-xs text-blue-800 bg-white/85 p-2 rounded-lg border border-blue-100 font-semibold leading-relaxed">
+            正解は全部で <span class="text-blue-600 font-black text-sm mx-0.5">3</span> 個あるよ！
+            <div id="feedback-point-only" class="text-[11px] mt-1 text-slate-500 hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 部屋3: 線対称でもあり点対称でもある -->
+      <div class="bg-emerald-50/60 hover:bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-5 shadow-sm transition-all flex flex-col min-h-[220px]" ondragover="allowDrop(event)" ondrop="handleDrop(event, 'both')" onclick="handleContainerClick('both')">
+        <div class="flex items-center justify-between mb-3 pb-2 border-b border-emerald-200">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-white font-black text-sm shadow">3</div>
+            <div>
+              <h3 class="font-black text-emerald-800 text-base md:text-lg flex items-center gap-1">
+                両方（線対称 ＆ 点対称）
+              </h3>
+              <p class="text-[10px] md:text-xs text-emerald-600 font-bold">折っても、180度まわしても重なるもの</p>
+            </div>
+          </div>
+          <span id="room-both-count" class="bg-emerald-200 text-emerald-800 font-black text-xs px-2.5 py-1 rounded-full">0個</span>
+        </div>
+        <div id="room-both" class="flex-grow flex flex-wrap gap-2.5 content-start p-2 rounded-xl transition-colors duration-200">
+          <!-- カードがここに入る -->
+        </div>
+        <!-- 部屋のヒント表示 -->
+        <div class="mt-3 pt-2 border-t border-emerald-100 flex flex-col gap-1.5">
+          <button onclick="toggleHint('both')" class="text-emerald-700 hover:text-emerald-900 font-bold text-xs flex items-center gap-1 self-start">
+            <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i> この部屋のヒントをみる
+          </button>
+          <div id="hint-both" class="hidden text-xs text-emerald-800 bg-white/85 p-2 rounded-lg border border-emerald-100 font-semibold leading-relaxed">
+            正解は全部で <span class="text-emerald-600 font-black text-sm mx-0.5">4</span> 個あるよ！
+            <div id="feedback-both" class="text-[11px] mt-1 text-slate-500 hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 部屋4: 線対称でも点対称でもない -->
+      <div class="bg-purple-50/60 hover:bg-purple-50 border-2 border-purple-200 rounded-2xl p-5 shadow-sm transition-all flex flex-col min-h-[220px]" ondragover="allowDrop(event)" ondrop="handleDrop(event, 'neither')" onclick="handleContainerClick('neither')">
+        <div class="flex items-center justify-between mb-3 pb-2 border-b border-purple-200">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-full bg-purple-500 flex items-center justify-center text-white font-black text-sm shadow">4</div>
+            <div>
+              <h3 class="font-black text-purple-800 text-base md:text-lg flex items-center gap-1">
+                どちらでもない
+              </h3>
+              <p class="text-[10px] md:text-xs text-purple-600 font-bold">折っても、まわしてもぴったり重ならないもの</p>
+            </div>
+          </div>
+          <span id="room-neither-count" class="bg-purple-200 text-purple-800 font-black text-xs px-2.5 py-1 rounded-full">0個</span>
+        </div>
+        <div id="room-neither" class="flex-grow flex flex-wrap gap-2.5 content-start p-2 rounded-xl transition-colors duration-200">
+          <!-- カードがここに入る -->
+        </div>
+        <!-- 部屋のヒント表示 -->
+        <div class="mt-3 pt-2 border-t border-purple-100 flex flex-col gap-1.5">
+          <button onclick="toggleHint('neither')" class="text-purple-700 hover:text-purple-900 font-bold text-xs flex items-center gap-1 self-start">
+            <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i> この部屋のヒントをみる
+          </button>
+          <div id="hint-neither" class="hidden text-xs text-purple-800 bg-white/85 p-2 rounded-lg border border-purple-100 font-semibold leading-relaxed">
+            正解は全部で <span class="text-purple-600 font-black text-sm mx-0.5">7</span> 個あるよ！
+            <div id="feedback-neither" class="text-[11px] mt-1 text-slate-500 hidden"></div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 判定ボタン & フィードバック -->
+    <section class="bg-white rounded-2xl shadow-md border border-slate-200 p-6 flex flex-col items-center gap-4 text-center">
+      <div id="result-message" class="hidden max-w-lg w-full p-4 rounded-xl text-center font-bold text-lg border-2">
+        <!-- JSで判定結果を挿入 -->
+      </div>
+      <div class="flex flex-wrap gap-4 justify-center">
+        <button id="evaluate-btn" onclick="evaluateAnswers()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-lg py-3.5 px-10 rounded-xl shadow-lg hover:shadow-xl transition-all flex items-center gap-2">
+          <i data-lucide="check-circle" class="w-6 h-6"></i> こたえあわせをする！
+        </button>
+        <button onclick="resetGame(false)" class="bg-slate-200 hover:bg-slate-300 active:scale-95 text-slate-700 font-bold text-base py-3.5 px-6 rounded-xl transition-all">
+          すべてプールにもどす
+        </button>
+        <button onclick="cheatClassification()" class="bg-slate-100 hover:bg-slate-200 text-slate-500 font-semibold text-xs py-2 px-3 rounded-lg border border-slate-200 transition-all">
+          (デモ用) 答えをすべて自動で置く
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 対称性しらべ器モーダル (シアター) -->
+  <div id="theater-modal" class="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4 hidden backdrop-blur-sm">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-3xl w-full flex flex-col md:flex-row overflow-hidden border border-slate-100 animate-in fade-in zoom-in duration-200">
+      
+      <!-- 左側: シミュレータ画面 -->
+      <div class="bg-slate-900 p-6 flex flex-col items-center justify-center relative md:w-1/2 min-h-[350px]">
+        <div class="absolute top-3 left-3 text-white/50 text-xs font-bold tracking-widest uppercase">
+          対称性シミュレータ (幾何学SVG)
+        </div>
+        
+        <!-- シアター本体 -->
+        <div class="relative w-56 h-56 bg-slate-800 rounded-2xl border border-slate-700 flex items-center justify-center overflow-hidden shadow-inner perspective-container">
+          
+          <!-- ガイド線: たて -->
+          <div id="theater-axis-v" class="absolute top-0 bottom-0 left-1/2 w-0.5 border-l-2 border-dashed border-rose-500 z-20 opacity-0 transition-opacity duration-300"></div>
+          <!-- ガイド線: よこ -->
+          <div id="theater-axis-h" class="absolute left-0 right-0 top-1/2 h-0.5 border-t-2 border-dashed border-blue-500 z-20 opacity-0 transition-opacity duration-300"></div>
+          <!-- 回転の中心点 -->
+          <div id="theater-center-point" class="absolute w-3.5 h-3.5 bg-emerald-400 rounded-full z-20 shadow-lg shadow-emerald-500/50 opacity-0 transition-opacity duration-300 top-[calc(50%-7px)] left-[calc(50%-7px)]"></div>
+
+          <!-- 背面の薄い見本 (重なりの基準用) -->
+          <div id="theater-base-char" class="absolute inset-0 p-4 flex items-center justify-center text-slate-700/40 select-none">
+            <!-- SVGが挿入されます -->
+          </div>
+
+          <!-- 通常 ＆ 回転表示用のレイヤー -->
+          <div id="theater-rotate-layer" class="absolute inset-0 p-4 flex items-center justify-center text-white select-none transition-transform duration-1000 ease-in-out">
+            <!-- SVGが挿入されます -->
+          </div>
+
+          <!-- 【縦折り用】左半分パーツ -->
+          <div id="theater-v-left" class="absolute inset-0 p-4 flex items-center justify-center text-white select-none hidden" style="clip-path: polygon(0 0, 50% 0, 50% 100%, 0 100%);">
+            <!-- SVGが挿入されます -->
+          </div>
+          <!-- 【縦折り用】右半分パーツ (フリップさせる) -->
+          <div id="theater-v-right" class="absolute inset-0 p-4 flex items-center justify-center text-rose-400 select-none hidden backface-visible transition-transform duration-1000 ease-in-out" style="clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%); transform-origin: 50% 50%;">
+            <!-- SVGが挿入されます -->
+          </div>
+
+          <!-- 【横折り用】上半分パーツ -->
+          <div id="theater-h-top" class="absolute inset-0 p-4 flex items-center justify-center text-white select-none hidden" style="clip-path: polygon(0 0, 100% 0, 100% 50%, 0 50%);">
+            <!-- SVGが挿入されます -->
+          </div>
+          <!-- 【横折り用】下半分パーツ (フリップさせる) -->
+          <div id="theater-h-bottom" class="absolute inset-0 p-4 flex items-center justify-center text-blue-400 select-none hidden backface-visible transition-transform duration-1000 ease-in-out" style="clip-path: polygon(0 50%, 100% 50%, 100% 100%, 0 100%); transform-origin: 50% 50%;">
+            <!-- SVGが挿入されます -->
+          </div>
+
+        </div>
+
+        <!-- 状態表示ラベル -->
+        <div id="simulator-label" class="mt-4 text-emerald-400 font-bold text-sm tracking-wide bg-slate-800/80 px-4 py-1.5 rounded-full border border-slate-700">
+          じゅんび中...
+        </div>
+      </div>
+
+      <!-- 右側: 操作・解説画面 -->
+      <div class="p-6 flex flex-col justify-between md:w-1/2 bg-white">
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-3xl font-black text-slate-800 flex items-center gap-3">
+              <span id="theater-letter" class="border-b-4 border-emerald-500 pb-1 w-10 h-10 inline-block"></span>
+              <span class="text-base font-bold text-slate-500 tracking-normal">の対称性をしらべる</span>
+            </h3>
+            <button onclick="closeTheaterModal()" class="text-slate-400 hover:text-slate-600 transition-colors p-1.5 hover:bg-slate-100 rounded-full">
+              <i data-lucide="x" class="w-6 h-6"></i>
+            </button>
+          </div>
+
+          <!-- 性質バッジ -->
+          <div id="theater-badges" class="flex flex-wrap gap-2 mb-3">
+            <!-- JSで動的に追加 -->
+          </div>
+
+          <!-- 解説文 -->
+          <div class="bg-slate-50 border border-slate-100 p-3.5 rounded-xl mb-4">
+            <h4 class="text-xs font-black text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
+              <i data-lucide="book-open" class="w-3.5 h-3.5"></i> 解説（かいせつ）
+            </h4>
+            <p id="theater-explanation" class="text-sm font-semibold text-slate-700 leading-relaxed">
+              解説テキストがここに入ります。
+            </p>
+          </div>
+        </div>
+
+        <!-- アニメーション ＆ スライダー操作領域 -->
+        <div class="flex flex-col gap-4">
+          
+          <!-- 線対称チェックボタン -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-fold-v" onclick="animateFoldVertical()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-black py-2.5 px-3 rounded-xl border border-rose-200 transition-all flex items-center justify-center gap-1.5 text-xs">
+              <i data-lucide="scissors" class="w-4 h-4"></i> たてに折る
+            </button>
+            <button id="btn-fold-h" onclick="animateFoldHorizontal()" class="bg-blue-50 hover:bg-blue-100 text-blue-700 font-black py-2.5 px-3 rounded-xl border border-blue-200 transition-all flex items-center justify-center gap-1.5 text-xs">
+              <i data-lucide="scissors" class="w-4 h-4"></i> よこに折る
+            </button>
+          </div>
+
+          <!-- 点対称チェック：手動くるくる回転スライダー -->
+          <div class="bg-emerald-50/50 border border-emerald-100 rounded-2xl p-4 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black text-emerald-800 flex items-center gap-1">
+                <i data-lucide="rotate-cw" class="w-4 h-4 text-emerald-600"></i> 手動でくるくる回そう！
+              </span>
+              <span class="text-sm font-black text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-md">
+                角度: <span id="rotate-degree-label" class="text-base">0</span>°
+              </span>
+            </div>
+            
+            <input type="range" id="rotate-slider" min="0" max="360" value="0" oninput="handleRotateSlider(this.value)" class="w-full h-2 bg-emerald-200 rounded-lg appearance-none cursor-pointer accent-emerald-500">
+            
+            <div class="flex justify-between text-[10px] text-emerald-600 font-bold px-1">
+              <span>0°(もと)</span>
+              <span class="text-emerald-700 font-black">90°</span>
+              <span class="text-blue-600 font-black">180° (半回転)</span>
+              <span class="text-emerald-700 font-black">270°</span>
+              <span>360°(一回転)</span>
+            </div>
+
+            <!-- 自動 ＆ スナップショートカット -->
+            <div class="grid grid-cols-2 gap-2 mt-1">
+              <button id="btn-snap-180" onclick="snapToAngle(180)" class="bg-white hover:bg-emerald-100 text-emerald-800 font-black py-1.5 px-3 rounded-lg border border-emerald-200 transition-all text-xs flex items-center justify-center gap-1">
+                <i data-lucide="navigation" class="w-3.5 h-3.5"></i> 180°にピタッと合せる
+              </button>
+              <button id="btn-rotate" onclick="animateRotate180()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black py-1.5 px-3 rounded-lg shadow-sm transition-all text-xs flex items-center justify-center gap-1">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i> 自動で180°回す
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 対称お勉強ガイドモーダル -->
+  <div id="help-modal" class="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4 hidden backdrop-blur-sm">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-xl w-full p-6 flex flex-col overflow-hidden border border-slate-100 animate-in fade-in zoom-in duration-200">
+      <div class="flex items-center justify-between border-b pb-3 mb-4">
+        <h3 class="text-xl font-black text-slate-800 flex items-center gap-2">
+          <i data-lucide="help-circle" class="text-emerald-600 w-6 h-6"></i>
+          「線対称」と「点対称」ってなぁに？
+        </h3>
+        <button onclick="closeHelpModal()" class="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-full">
+          <i data-lucide="x" class="w-6 h-6"></i>
+        </button>
+      </div>
+
+      <div class="flex-grow overflow-y-auto space-y-6 pr-1 max-h-[70vh]">
+        
+        <!-- 線対称の説明 -->
+        <div class="bg-rose-50/50 border border-rose-100 rounded-2xl p-4">
+          <h4 class="font-black text-rose-800 text-lg flex items-center gap-2 mb-2">
+            <span class="w-6 h-6 bg-rose-500 text-white rounded-full flex items-center justify-center text-xs">A</span>
+            線対称（せんたいしょう）な図形
+          </h4>
+          <p class="text-sm text-slate-700 font-medium leading-relaxed mb-3">
+            ある直線を折り目にして半分に折ったとき、両側の部分が<strong class="text-rose-600">ぴったり重なる図形</strong>のこと。その直線折り目を「<strong class="text-rose-600">対称の軸（じく）</strong>」と呼びます。
+          </p>
+          <div class="bg-white p-3 rounded-xl border border-rose-100 flex items-center gap-4 justify-center">
+            <!-- 線対称のSVGイメージ -->
+            <svg class="w-20 h-20" viewBox="0 0 100 100">
+              <path d="M50 15 L20 85 L80 85 Z" fill="#FFE4E6" stroke="#F43F5E" stroke-width="3" />
+              <line x1="50" y1="5" x2="50" y2="95" stroke="#F43F5E" stroke-width="2" stroke-dasharray="5,5" />
+              <text x="53" y="10" fill="#F43F5E" font-size="8" font-weight="bold">対称の軸</text>
+            </svg>
+            <div class="text-xs text-slate-500 font-bold">
+              ・たてに折るとぴったり重なる！<br>
+              ・対応する点どうしを結ぶ直線は、対称の軸と垂直に交わるよ。
+            </div>
+          </div>
+        </div>
+
+        <!-- 点対称の説明 -->
+        <div class="bg-blue-50/50 border border-blue-100 rounded-2xl p-4">
+          <h4 class="font-black text-blue-800 text-lg flex items-center gap-2 mb-2">
+            <span class="w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs">B</span>
+            点対称（てんたいしょう）な図形
+          </h4>
+          <p class="text-sm text-slate-700 font-medium leading-relaxed mb-3">
+            1つの点を中心にして<strong class="text-blue-600">180度（半分）クルリと回転</strong>させたとき、もとの図形に<strong class="text-blue-600">ぴったり重なる図形</strong>のこと。その回転の中心を「<strong class="text-blue-600">対称の中心（ちゅうしん）</strong>」と呼びます。
+          </p>
+          <div class="bg-white p-3 rounded-xl border border-blue-100 flex items-center gap-4 justify-center">
+            <!-- 点対称のSVGイメージ -->
+            <svg class="w-20 h-20" viewBox="0 0 100 100">
+              <path d="M20 20 L80 20 L80 40 L20 40 Z" fill="#EFF6FF" stroke="#3B82F6" stroke-width="3" transform="rotate(0, 50, 50)" />
+              <circle cx="50" cy="50" r="4" fill="#10B981" />
+              <text x="56" y="53" fill="#10B981" font-size="8" font-weight="bold">対称の中心</text>
+              <path d="M20 80 L80 80 L80 60 L20 60 Z" fill="#EFF6FF" stroke="#3B82F6" stroke-width="3" stroke-dasharray="3,3" opacity="0.5" />
+              <!-- 回転矢印 -->
+              <path d="M25 45 A 25 25 0 0 1 75 45" fill="none" stroke="#10B981" stroke-width="2" marker-end="url(#arrow)" />
+            </svg>
+            <div class="text-xs text-slate-500 font-bold">
+              ・180度まわすと、もとの形と完全にかさなる！<br>
+              ・対称の中心から、対応する点までの長さは等しいよ。
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- フッター -->
+  <footer class="bg-slate-800 text-slate-400 py-6 text-center text-xs border-t border-slate-700 mt-10">
+    <div class="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-4 font-bold">
+      <p>© 2026 アルファベット対称なかま分けゲーム - 小学校6年生の算数学習用アプリ</p>
+      <p class="text-slate-500">効果音: ブラウザ簡易シンセサイザー搭載 / 紙吹雪アニメーション対応</p>
+    </div>
+  </footer>
+
+  <!-- JSロジック -->
+  <script>
+    // 26文字の幾何学的に100%完全に対称なSVGパスの定義
+    // 太さ 12px, 角を丸める
+    const alphabetSVGPaths = {
+      'A': '<path d="M50,15 L20,85 M50,15 L80,85 M31,60 L69,60" />', // 縦対称
+      'B': '<path d="M25,15 L25,85 M25,15 L55,15 C70,15 70,50 55,50 L25,50 M25,50 L55,50 C70,50 70,85 55,85 L25,85" />', // 横対称
+      'C': '<path d="M72,20 C42,15 32,45 32,50 C32,55 42,85 72,80" />', // 横対称
+      'D': '<path d="M25,15 L25,85 M25,15 L52,15 C72,15 72,85 52,85 L25,85" />', // 横対称
+      'E': '<path d="M25,15 L25,85 M25,15 L75,15 M25,50 L65,50 M25,85 L75,85" />', // 横対称
+      'F': '<path d="M25,15 L25,85 M25,15 L75,15 M25,50 L65,50" />', // 非対称
+      'G': '<path d="M72,25 C45,15 32,45 32,50 C32,55 32,80 60,82 C72,83 72,70 72,60 L52,60 M72,60 L72,85" />', // 非対称
+      'H': '<path d="M25,15 L25,85 M75,15 L75,85 M25,50 L75,50" />', // 縦横両方、点対称
+      'I': '<path d="M50,15 L50,85 M25,15 L75,15 M25,85 L75,85" />', // 縦横両方、点対称
+      'J': '<path d="M65,15 L65,65 C65,82 35,82 25,70" />', // 非対称
+      'K': '<path d="M25,15 L25,85 M25,50 L70,15 M25,50 L70,85" />', // 横対称
+      'L': '<path d="M30,15 L30,85 M30,85 L75,85" />', // 非対称
+      'M': '<path d="M18,85 L18,15 L50,55 L82,15 L82,85" />', // 縦対称
+      'N': '<path d="M25,85 L25,15 L75,85 L75,15" />', // 点対称のみ
+      'O': '<circle cx="50" cy="50" r="32" />', // 縦横両方、点対称
+      'P': '<path d="M25,15 L25,85 M25,15 L55,15 C70,15 70,50 55,50 L25,50" />', // 非対称
+      'Q': '<path d="M50,15 C30,15 30,73 50,73 C70,73 70,15 50,15 Z M65,63 L82,80" />', // 非対称
+      'R': '<path d="M25,15 L25,85 M25,15 L55,15 C70,15 70,50 55,50 L25,50 M45,50 L75,85" />', // 非対称
+      'S': '<path d="M72,30 C72,15 28,15 28,34 C28,48 72,52 72,66 C72,85 28,85 28,70" />', // 点対称のみ
+      'T': '<path d="M20,15 L80,15 M50,15 L50,85" />', // 縦対称
+      'U': '<path d="M25,15 L25,55 C25,75 75,75 75,55 L75,15" />', // 縦対称
+      'V': '<path d="M20,15 L50,85 L80,15" />', // 縦対称
+      'W': '<path d="M15,15 L32,85 L50,42 L68,85 L85,15" />', // 縦対称
+      'X': '<path d="M22,15 L78,85 M22,85 L78,15" />', // 縦横両方、点対称
+      'Y': '<path d="M20,15 L50,48 L80,15 M50,48 L50,85" />', // 縦対称
+      'Z': '<path d="M25,15 L75,15 L25,85 L75,85" />' // 点対称のみ
+    };
+
+    // 幾何学的なSVGを生成するヘルパー関数
+    function getAlphabetSVG(letter, strokeColor = "currentColor", strokeWidth = 12) {
+      const pathContent = alphabetSVGPaths[letter] || '';
+      return `
+        <svg viewBox="0 0 100 100" class="w-full h-full select-none" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">
+            ${pathContent}
+          </g>
+        </svg>
+      `;
+    }
+
+    // アルファベットデータの定義
+    const alphabetData = {
+      'A': { type: 'line-only', axis: 'vertical', desc: '「たて」に対称の軸があり、半分に折るとぴったり重なります（線対称）。180度まわすと上下逆さまになって重ならないので、点対称ではありません。' },
+      'B': { type: 'line-only', axis: 'horizontal', desc: '「よこ」に対称の軸があり、半分に折るとぴったり重なります（線対称）。このアプリの文字は幾何学的に正しく上下対称に設計されています。' },
+      'C': { type: 'line-only', axis: 'horizontal', desc: '「よこ」に対称の軸があり、半分に折るとぴったり重なります（線対称）。点対称ではありません。' },
+      'D': { type: 'line-only', axis: 'horizontal', desc: '「よこ」に対称の軸があり、半分に折るとぴったり重なります（線対称）。点対称ではありません。' },
+      'E': { type: 'line-only', axis: 'horizontal', desc: '「よこ」に対称の軸があり、半分に折るとぴったり重なります（線対称）。点対称ではありません。' },
+      'F': { type: 'neither', axis: 'none', desc: '半分に折っても、180度まわしてもぴったり重なりません。線対称でも点対称でもない図形です。' },
+      'G': { type: 'neither', axis: 'none', desc: '半分に折っても、180度まわしてもぴったり重なりません。線対称でも点対称でもない図形です。' },
+      'H': { type: 'both', axis: 'both', desc: '「たて」にも「よこ」にも対称の軸があります（線対称）。また、真ん中を中心に180度まわすと、ぴったり重なります（点対称）。両方の性質を持っています！' },
+      'I': { type: 'both', axis: 'both', desc: '「たて」にも「よこ」にも対称の軸があります（線対称）。また、真ん中を中心に180度まわすと、ぴったり重なります（点対称）。両方の性質を持っています！' },
+      'J': { type: 'neither', axis: 'none', desc: '半分に折っても、180度まわしてもぴったり重なりません。線対称でも点対称でもない図形です。' },
+      'K': { type: 'line-only', axis: 'horizontal', desc: '「よこ」に対称の軸があり、半分に折るとぴったり重なります（線対称）。点対称ではありません。このアプリは教科書に合わせて、よこ線対称になるよう設計されています。' },
+      'L': { type: 'neither', axis: 'none', desc: '半分に折っても、180度まわしてもぴったり重なりません。線対称でも点対称でもない図形です。' },
+      'M': { type: 'line-only', axis: 'vertical', desc: '「たて」に対称の軸があり、半分に折るとぴったり重なります（線対称）。180度まわすと重ならないので、点対称ではありません。' },
+      'N': { type: 'point-only', axis: 'point', desc: '半分に折っても重なりませんが（線対称ではない）、真ん中を中心に180度まわすと、ぴったり重なります（点対称）。' },
+      'O': { type: 'both', axis: 'both', desc: '「たて」「よこ」以外にもたくさんの対称の軸があります（線対称）。また、真ん中を中心に180度まわすとぴったり重なります（点対称）。' },
+      'P': { type: 'neither', axis: 'none', desc: '半分に折っても、180度まわしてもぴったり重なりません。線対称でも点対称でもない図形です。' },
+      'Q': { type: 'neither', axis: 'none', desc: '右下のピョコッとした線のせいで、半分に折っても、180度まわしてもぴったり重なりません。線対称でも点対称でもない図形です。' },
+      'R': { type: 'neither', axis: 'none', desc: '半分に折っても、180度まわしてもぴったり重なりません。線対称でも点対称でもない図形です。' },
+      'S': { type: 'point-only', axis: 'point', desc: '半分に折っても重なりませんが（線対称ではない）、上下のカーブが中心に対して対称に作られているため、180度まわすと完全にぴったり重なります（点対称）。' },
+      'T': { type: 'line-only', axis: 'vertical', desc: '「たて」に対称の軸があり、半分に折るとぴったり重なります（線対称）。点対称ではありません。' },
+      'U': { type: 'line-only', axis: 'vertical', desc: '「たて」に対称の軸があり、半分に折るとぴったり重なります（線対称）。点対称ではありません。' },
+      'V': { type: 'line-only', axis: 'vertical', desc: '「たて」に対称の軸があり、半分に折るとぴったり重なります（線対称）。点対称ではありません。' },
+      'W': { type: 'line-only', axis: 'vertical', desc: '「たて」に対称の軸があり、半分に折るとぴったり重なります（線対称）。点対称ではありません。' },
+      'X': { type: 'both', axis: 'both', desc: '「たて」「よこ」さらにななめにも対称の軸があります（線対称）。また、真ん中を中心に180度まわすとぴったり重なります（点対称）。両方の性質を持っています！' },
+      'Y': { type: 'line-only', axis: 'vertical', desc: '「たて」に対称の軸があり、半分に折るとぴったり重なります（線対称）。点対称ではありません。このアプリでは左右均等な完全に美しいYを設計しています。' },
+      'Z': { type: 'point-only', axis: 'point', desc: '半分に折っても重なりませんが（線対称ではない）、真ん中を中心に180度まわすと、ぴったり重なります（点対称）。' }
+    };
+
+    // ゲーム状態管理
+    let gameState = {}; // 'A' : 'pool' / 'line-only' / 'point-only' / 'both' / 'neither'
+    let selectedLetter = null; // タップで選択された文字
+    let isEvaluated = false; // 答え合わせ判定が行われたか
+
+    // Web Audio APIを用いた効果音
+    function playSound(type) {
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioContext();
+        if (type === 'correct') {
+          const now = ctx.currentTime;
+          const osc1 = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          const gain = ctx.createGain();
+          
+          osc1.type = 'sine';
+          osc1.frequency.setValueAtTime(523.25, now);
+          osc1.frequency.setValueAtTime(659.25, now + 0.1);
+          osc1.frequency.setValueAtTime(783.99, now + 0.2);
+          osc1.frequency.setValueAtTime(1046.50, now + 0.3);
+          
+          osc2.type = 'triangle';
+          osc2.frequency.setValueAtTime(261.63, now);
+          osc2.frequency.setValueAtTime(329.63, now + 0.1);
+          osc2.frequency.setValueAtTime(392.00, now + 0.2);
+          
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+          
+          osc1.connect(gain);
+          osc2.connect(gain);
+          gain.connect(ctx.destination);
+          
+          osc1.start(now);
+          osc2.start(now);
+          osc1.stop(now + 0.6);
+          osc2.stop(now + 0.6);
+        } else if (type === 'incorrect') {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(150, now);
+          osc.frequency.linearRampToValueAtTime(110, now + 0.3);
+          
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+          
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          
+          osc.start(now);
+          osc.stop(now + 0.35);
+        } else if (type === 'click') {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(750, now);
+          
+          gain.gain.setValueAtTime(0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+          
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          
+          osc.start(now);
+          osc.stop(now + 0.08);
+        }
+      } catch (e) {
+        console.log('Audio error:', e);
+      }
+    }
+
+    // ゲーム開始・リセット
+    function resetGame(shouldShuffle = false) {
+      playSound('click');
+      selectedLetter = null;
+      isEvaluated = false;
+      document.getElementById('selection-guide').classList.add('hidden');
+      document.getElementById('result-message').className = 'hidden';
+      
+      // 各種フィードバックリセット
+      const feedbacks = ['line-only', 'point-only', 'both', 'neither'];
+      feedbacks.forEach(id => {
+        document.getElementById(`feedback-${id}`).classList.add('hidden');
+        document.getElementById(`hint-${id}`).classList.add('hidden');
+      });
+
+      const letters = Object.keys(alphabetData);
+      if (shouldShuffle) {
+        // フィッシャー–イェーツのシャッフル
+        for (let i = letters.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [letters[i], letters[j]] = [letters[j], letters[i]];
+        }
+      }
+
+      // 状態初期化 (すべてプールへ)
+      letters.forEach(letter => {
+        gameState[letter] = 'pool';
+      });
+
+      renderGame();
+    }
+
+    // 得点や未分類数の表示更新
+    function updateCounts() {
+      const counts = { pool: 0, 'line-only': 0, 'point-only': 0, both: 0, neither: 0 };
+      Object.keys(gameState).forEach(letter => {
+        counts[gameState[letter]]++;
+      });
+
+      document.getElementById('pool-count').innerText = `(${counts['pool']})`;
+      document.getElementById('room-line-count').innerText = `${counts['line-only']}個`;
+      document.getElementById('room-point-count').innerText = `${counts['point-only']}個`;
+      document.getElementById('room-both-count').innerText = `${counts['both']}個`;
+      document.getElementById('room-neither-count').innerText = `${counts['neither']}個`;
+    }
+
+    // HTMLの描画更新
+    function renderGame() {
+      const poolContainer = document.getElementById('alphabet-pool');
+      const roomLine = document.getElementById('room-line-only');
+      const roomPoint = document.getElementById('room-point-only');
+      const roomBoth = document.getElementById('room-both');
+      const roomNeither = document.getElementById('room-neither');
+
+      // クリア
+      poolContainer.innerHTML = '';
+      roomLine.innerHTML = '';
+      roomPoint.innerHTML = '';
+      roomBoth.innerHTML = '';
+      roomNeither.innerHTML = '';
+
+      Object.keys(gameState).forEach(letter => {
+        const location = gameState[letter];
+        const card = createCardElement(letter);
+
+        if (location === 'pool') {
+          poolContainer.appendChild(card);
+        } else if (location === 'line-only') {
+          roomLine.appendChild(card);
+        } else if (location === 'point-only') {
+          roomPoint.appendChild(card);
+        } else if (location === 'both') {
+          roomBoth.appendChild(card);
+        } else if (location === 'neither') {
+          roomNeither.appendChild(card);
+        }
+      });
+
+      updateCounts();
+      lucide.createIcons();
+    }
+
+    // アルファベットカード要素の生成
+    function createCardElement(letter) {
+      const isSelected = selectedLetter === letter;
+      const card = document.createElement('div');
+      
+      // クラス設定
+      let bgClass = 'bg-white hover:bg-slate-50 border-slate-200';
+      let shadowClass = 'shadow-md';
+      let strokeColor = 'stroke-slate-800';
+      let ringClass = '';
+
+      if (isSelected) {
+        bgClass = 'bg-amber-50 border-blue-500';
+        shadowClass = 'shadow-xl -translate-y-1 scale-105';
+        ringClass = 'ring-4 ring-blue-400 ring-offset-1 pulse-animation';
+        strokeColor = 'stroke-blue-600';
+      } else if (isEvaluated) {
+        const isCorrect = (gameState[letter] === alphabetData[letter].type);
+        if (isCorrect) {
+          bgClass = 'bg-emerald-50 border-emerald-400';
+          strokeColor = 'stroke-emerald-800';
+        } else {
+          bgClass = 'bg-rose-50 border-rose-400';
+          strokeColor = 'stroke-rose-800 animate-shake';
+        }
+      }
+
+      card.className = `w-12 h-12 md:w-14 md:h-14 ${bgClass} ${shadowClass} ${ringClass} rounded-xl border-2 flex items-center justify-center p-2.5 cursor-pointer relative select-none transition-all duration-200`;
+      card.setAttribute('draggable', 'true');
+      card.setAttribute('id', `card-${letter}`);
+      
+      // ドラッグイベント
+      card.addEventListener('dragstart', (e) => {
+        playSound('click');
+        e.dataTransfer.setData('text/plain', letter);
+        setTimeout(() => card.classList.add('opacity-40'), 0);
+      });
+
+      card.addEventListener('dragend', () => {
+        card.classList.remove('opacity-40');
+      });
+
+      // クリック（タップ）選択
+      card.addEventListener('click', (e) => {
+        e.stopPropagation();
+        playSound('click');
+        if (selectedLetter === letter) {
+          clearSelection();
+        } else {
+          selectLetter(letter);
+        }
+      });
+
+      // SVGによる完全幾何学的アルファベットを挿入
+      const svgContainer = document.createElement('div');
+      svgContainer.className = "w-full h-full flex items-center justify-center";
+      svgContainer.innerHTML = getAlphabetSVG(letter, isSelected ? "#2563eb" : (isEvaluated ? (gameState[letter] === alphabetData[letter].type ? "#065f46" : "#991b1b") : "#1e293b"));
+      card.appendChild(svgContainer);
+
+      // 正誤判定時のアイコン
+      if (isEvaluated) {
+        const isCorrect = (gameState[letter] === alphabetData[letter].type);
+        const iconDiv = document.createElement('div');
+        iconDiv.className = 'absolute -top-1.5 -right-1.5 rounded-full w-5 h-5 flex items-center justify-center shadow text-white font-bold text-xs z-10';
+        
+        if (isCorrect) {
+          iconDiv.classList.add('bg-emerald-500');
+          iconDiv.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5 stroke-[4]"></i>';
+        } else {
+          iconDiv.classList.add('bg-rose-500');
+          iconDiv.innerHTML = '<i data-lucide="help-circle" class="w-3.5 h-3.5 stroke-[3]"></i>';
+        }
+        card.appendChild(iconDiv);
+      }
+
+      // 詳細しらべる虫眼鏡ボタン
+      const inspectBtn = document.createElement('button');
+      inspectBtn.className = 'absolute -bottom-1 -left-1 w-5 h-5 bg-slate-100 hover:bg-slate-200 text-slate-500 rounded-md flex items-center justify-center border border-slate-200 shadow-sm transition-colors duration-150 z-10';
+      inspectBtn.innerHTML = '<i data-lucide="search" class="w-3 h-3 stroke-[3]"></i>';
+      inspectBtn.title = `${letter} をくわしくしらべる`;
+      inspectBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        playSound('click');
+        openTheaterModal(letter);
+      });
+      card.appendChild(inspectBtn);
+
+      return card;
+    }
+
+    // ドラッグオーバー許可
+    function allowDrop(e) {
+      e.preventDefault();
+    }
+
+    // ドラッグドロップハンドラ
+    function handleDrop(e, targetRoom) {
+      e.preventDefault();
+      const letter = e.dataTransfer.getData('text/plain');
+      if (letter) {
+        moveLetterTo(letter, targetRoom);
+      }
+    }
+
+    // カードをタップ選択
+    function selectLetter(letter) {
+      selectedLetter = letter;
+      
+      const guide = document.getElementById('selection-guide');
+      const guideLetter = document.getElementById('guide-letter');
+      
+      guideLetter.innerHTML = getAlphabetSVG(letter, "#2563eb", 14);
+      guide.classList.remove('hidden');
+
+      renderGame();
+    }
+
+    // タップ選択の解除
+    function clearSelection() {
+      selectedLetter = null;
+      document.getElementById('selection-guide').classList.add('hidden');
+      renderGame();
+    }
+
+    // コンテナ（部屋やプール）をクリックした時（選択中のカードをそこへ移動）
+    function handleContainerClick(targetRoom) {
+      if (selectedLetter) {
+        moveLetterTo(selectedLetter, targetRoom);
+      }
+    }
+
+    // 実際にカードを移動する共通関数
+    function moveLetterTo(letter, targetRoom) {
+      gameState[letter] = targetRoom;
+      selectedLetter = null;
+      document.getElementById('selection-guide').classList.add('hidden');
+      
+      if (isEvaluated) {
+        isEvaluated = false;
+        document.getElementById('result-message').className = 'hidden';
+      }
+
+      renderGame();
+    }
+
+    // 各部屋のヒントの開閉
+    function toggleHint(roomId) {
+      playSound('click');
+      const hintDiv = document.getElementById(`hint-${roomId}`);
+      hintDiv.classList.toggle('hidden');
+    }
+
+    // デモ用一発分類
+    function cheatClassification() {
+      playSound('correct');
+      Object.keys(alphabetData).forEach(letter => {
+        gameState[letter] = alphabetData[letter].type;
+      });
+      isEvaluated = false;
+      renderGame();
+    }
+
+    // こたえあわせをする！
+    function evaluateAnswers() {
+      let incorrectCount = 0;
+      let unassignedCount = 0;
+      
+      const roomStats = {
+        'line-only': { total: 0, correct: 0 },
+        'point-only': { total: 0, correct: 0 },
+        'both': { total: 0, correct: 0 },
+        'neither': { total: 0, correct: 0 }
+      };
+
+      Object.keys(gameState).forEach(letter => {
+        const currentLocation = gameState[letter];
+        const correctLocation = alphabetData[letter].type;
+
+        if (currentLocation === 'pool') {
+          unassignedCount++;
+        } else {
+          roomStats[currentLocation].total++;
+          if (currentLocation === correctLocation) {
+            roomStats[currentLocation].correct++;
+          } else {
+            incorrectCount++;
+          }
+        }
+      });
+
+      const totalWrong = incorrectCount + unassignedCount;
+      const resultMessageDiv = document.getElementById('result-message');
+      
+      isEvaluated = true;
+      renderGame();
+
+      if (totalWrong === 0) {
+        playSound('correct');
+        confetti({
+          particleCount: 150,
+          spread: 80,
+          origin: { y: 0.6 }
+        });
+        
+        resultMessageDiv.className = 'max-w-lg w-full p-4 rounded-xl text-center font-bold text-lg border-2 bg-emerald-50 border-emerald-500 text-emerald-800 block';
+        resultMessageDiv.innerHTML = `
+          <div class="flex items-center justify-center gap-2 text-2xl mb-1">
+            🎉 <ruby>全問大正解<rt>ぜんもんたいせいかい</rt></ruby>！おめでとう！
+          </div>
+          <p class="text-sm">すべてのアルファベットを幾何学的に正しい対称なかまに分類できたよ。君は対称マスターだ！</p>
+        `;
+      } else {
+        playSound('incorrect');
+        resultMessageDiv.className = 'max-w-lg w-full p-4 rounded-xl text-center font-bold text-lg border-2 bg-rose-50 border-rose-500 text-rose-800 block';
+        
+        let subText = '';
+        if (unassignedCount > 0) {
+          subText = `おきば（プール）にまだ <span class="text-xl font-black mx-1 underline">${unassignedCount}</span> 個のカードが残っているよ。`;
+        }
+        
+        resultMessageDiv.innerHTML = `
+          <div class="flex items-center justify-center gap-2 text-xl mb-1">
+            🤔 おしい！ちがう部屋にいるのがあと <span class="text-2xl font-black text-rose-600 bg-white border border-rose-300 px-3 py-0.5 rounded-lg shadow-sm">${totalWrong}</span> 個あるよ！
+          </div>
+          <p class="text-xs text-rose-600 font-bold mt-1">${subText}カードの「🔍（しらべる）」ボタンを使って確かめてみよう！</p>
+        `;
+
+        Object.keys(roomStats).forEach(roomId => {
+          const stats = roomStats[roomId];
+          const feedbackDiv = document.getElementById(`feedback-${roomId}`);
+          feedbackDiv.classList.remove('hidden');
+          
+          const wrongInRoom = stats.total - stats.correct;
+          if (wrongInRoom > 0) {
+            feedbackDiv.innerHTML = `⚠️ この部屋に入っているもののうち、<span class="text-rose-600 font-bold">${wrongInRoom}個</span> がまちがっています。`;
+          } else {
+            feedbackDiv.innerHTML = `✅ この部屋に入っているものは、すべて合っているよ！`;
+          }
+        });
+      }
+    }
+
+
+    /* 対称性しらべ器（幾何学SVG & くるくる手動回転スライダー） */
+    let currentTheaterLetter = 'A';
+    let isFoldVActive = false;
+    let isFoldHActive = false;
+    let isRotateActive = false;
+
+    function openTheaterModal(letter) {
+      currentTheaterLetter = letter;
+      const data = alphabetData[letter];
+
+      // 1. タイトルの文字表示部分をSVGで完全同期
+      document.getElementById('theater-letter').innerHTML = getAlphabetSVG(letter, "#10b981", 14);
+
+      // 2. 各レイヤーへのSVG挿入
+      const svgCodeNormal = getAlphabetSVG(letter, "#ffffff", 10);
+      const svgCodeBase = getAlphabetSVG(letter, "#475569", 10); // 背景は少し暗めのスレート色
+      const svgCodeFoldVRight = getAlphabetSVG(letter, "#fb7185", 10); // たて折りはピンク
+      const svgCodeFoldHBottom = getAlphabetSVG(letter, "#60a5fa", 10); // よこ折りはライトブルー
+
+      document.getElementById('theater-base-char').innerHTML = svgCodeBase;
+      document.getElementById('theater-rotate-layer').innerHTML = svgCodeNormal;
+      document.getElementById('theater-v-left').innerHTML = svgCodeNormal;
+      document.getElementById('theater-v-right').innerHTML = svgCodeFoldVRight;
+      document.getElementById('theater-h-top').innerHTML = svgCodeNormal;
+      document.getElementById('theater-h-bottom').innerHTML = svgCodeFoldHBottom;
+
+      document.getElementById('theater-explanation').innerText = data.desc;
+
+      // バッジ生成
+      const badgesContainer = document.getElementById('theater-badges');
+      badgesContainer.innerHTML = '';
+      
+      if (data.type === 'line-only' || data.type === 'both') {
+        let text = data.axis === 'vertical' ? '線対称 (たて対称)' : (data.axis === 'horizontal' ? '線対称 (よこ対称)' : '線対称 (たて・よこ対称)');
+        badgesContainer.innerHTML += `<span class="bg-rose-100 text-rose-800 font-black text-xs px-2.5 py-1 rounded-full border border-rose-200">${text}</span>`;
+      }
+      if (data.type === 'point-only' || data.type === 'both') {
+        badgesContainer.innerHTML += `<span class="bg-blue-100 text-blue-800 font-black text-xs px-2.5 py-1 rounded-full border border-blue-200">点対称 (180度回転)</span>`;
+      }
+      if (data.type === 'neither') {
+        badgesContainer.innerHTML += `<span class="bg-purple-100 text-purple-800 font-black text-xs px-2.5 py-1 rounded-full border border-purple-200">対称ではない</span>`;
+      }
+
+      // スライダーや状態のリセット
+      document.getElementById('rotate-slider').value = 0;
+      document.getElementById('rotate-degree-label').innerText = '0';
+      resetSimulatorStates();
+
+      document.getElementById('theater-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeTheaterModal() {
+      playSound('click');
+      document.getElementById('theater-modal').classList.add('hidden');
+    }
+
+    function openHelpModal() {
+      playSound('click');
+      document.getElementById('help-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeHelpModal() {
+      playSound('click');
+      document.getElementById('help-modal').classList.add('hidden');
+    }
+
+    // シミュレータの表示状態クリア
+    function resetSimulatorStates() {
+      isFoldVActive = false;
+      isFoldHActive = false;
+      isRotateActive = false;
+
+      const rightPart = document.getElementById('theater-v-right');
+      const bottomPart = document.getElementById('theater-h-bottom');
+      const rotateLayer = document.getElementById('theater-rotate-layer');
+
+      rightPart.style.transform = 'rotateY(0deg)';
+      bottomPart.style.transform = 'rotateX(0deg)';
+      rotateLayer.style.transform = 'rotate(0deg)';
+
+      rotateLayer.classList.remove('hidden');
+      document.getElementById('theater-v-left').classList.add('hidden');
+      rightPart.classList.add('hidden');
+      document.getElementById('theater-h-top').classList.add('hidden');
+      bottomPart.classList.add('hidden');
+
+      document.getElementById('theater-axis-v').classList.add('opacity-0');
+      document.getElementById('theater-axis-h').classList.add('opacity-0');
+      document.getElementById('theater-center-point').classList.add('opacity-0');
+
+      updateButtonUI();
+      document.getElementById('simulator-label').innerText = 'アニメーションを選び、スライダーを回してね';
+    }
+
+    // ボタンUI更新
+    function updateButtonUI() {
+      const btnV = document.getElementById('btn-fold-v');
+      const btnH = document.getElementById('btn-fold-h');
+
+      btnV.className = "bg-rose-50 hover:bg-rose-100 text-rose-700 font-black py-2.5 px-3 rounded-xl border border-rose-200 transition-all flex items-center justify-center gap-1.5 text-xs w-full";
+      btnH.className = "bg-blue-50 hover:bg-blue-100 text-blue-700 font-black py-2.5 px-3 rounded-xl border border-blue-200 transition-all flex items-center justify-center gap-1.5 text-xs w-full";
+
+      if (isFoldVActive) {
+        btnV.className = "bg-rose-500 hover:bg-rose-600 text-white font-black py-2.5 px-3 rounded-xl border border-rose-600 transition-all flex items-center justify-center gap-1.5 text-xs w-full shadow-inner";
+      }
+      if (isFoldHActive) {
+        btnH.className = "bg-blue-500 hover:bg-blue-600 text-white font-black py-2.5 px-3 rounded-xl border border-blue-600 transition-all flex items-center justify-center gap-1.5 text-xs w-full shadow-inner";
+      }
+    }
+
+    // たてに折る
+    function animateFoldVertical() {
+      playSound('click');
+      if (isFoldVActive) {
+        resetSimulatorStates();
+        return;
+      }
+      resetSimulatorStates();
+      isFoldVActive = true;
+      updateButtonUI();
+
+      const label = document.getElementById('simulator-label');
+      label.innerText = 'たてに折りたたんでいます...';
+
+      document.getElementById('theater-axis-v').classList.remove('opacity-0');
+      document.getElementById('theater-rotate-layer').classList.add('hidden');
+      document.getElementById('theater-v-left').classList.remove('hidden');
+      
+      const rightPart = document.getElementById('theater-v-right');
+      rightPart.classList.remove('hidden');
+
+      setTimeout(() => {
+        rightPart.style.transform = 'rotateY(-180deg)';
+        
+        setTimeout(() => {
+          const isCorrect = (alphabetData[currentTheaterLetter].axis === 'vertical' || alphabetData[currentTheaterLetter].axis === 'both');
+          if (isCorrect) {
+            label.innerHTML = '✨ <span class="text-rose-400 font-black">たてにぴったり重なりました！</span> (たて線対称)';
+          } else {
+            label.innerText = '重なりがズレてしまいました';
+          }
+        }, 1000);
+      }, 100);
+    }
+
+    // よこに折る
+    function animateFoldHorizontal() {
+      playSound('click');
+      if (isFoldHActive) {
+        resetSimulatorStates();
+        return;
+      }
+      resetSimulatorStates();
+      isFoldHActive = true;
+      updateButtonUI();
+
+      const label = document.getElementById('simulator-label');
+      label.innerText = 'よこに折りたたんでいます...';
+
+      document.getElementById('theater-axis-h').classList.remove('opacity-0');
+      document.getElementById('theater-rotate-layer').classList.add('hidden');
+      document.getElementById('theater-h-top').classList.remove('hidden');
+      
+      const bottomPart = document.getElementById('theater-h-bottom');
+      bottomPart.classList.remove('hidden');
+
+      setTimeout(() => {
+        bottomPart.style.transform = 'rotateX(180deg)';
+        
+        setTimeout(() => {
+          const isCorrect = (alphabetData[currentTheaterLetter].axis === 'horizontal' || alphabetData[currentTheaterLetter].axis === 'both');
+          if (isCorrect) {
+            label.innerHTML = '✨ <span class="text-blue-400 font-black">よこにぴったり重なりました！</span> (よこ線対称)';
+          } else {
+            label.innerText = '重なりがズレてしまいました';
+          }
+        }, 1000);
+      }, 100);
+    }
+
+    // 手動くるくる回転スライダーの動作ハンドラ
+    function handleRotateSlider(value) {
+      // 1. 他のアニメーション状態（折りたたみなど）を自動クリア
+      if (isFoldVActive || isFoldHActive) {
+        resetSimulatorStates();
+      }
+
+      isRotateActive = true;
+      const angle = parseInt(value);
+      
+      // スライダーの数値テキスト更新
+      document.getElementById('rotate-degree-label').innerText = angle;
+      
+      // 回転中心と回転対象レイヤーを表示
+      document.getElementById('theater-center-point').classList.remove('opacity-0');
+      const rotateLayer = document.getElementById('theater-rotate-layer');
+      rotateLayer.classList.remove('hidden');
+
+      // リアルタイムに3D CSSで回転！
+      rotateLayer.style.transition = 'none'; // つまみへの追従を高速にするためトランジションを外す
+      rotateLayer.style.transform = `rotate(${angle}deg)`;
+
+      // メッセージの更新
+      const label = document.getElementById('simulator-label');
+      const data = alphabetData[currentTheaterLetter];
+      const isPointSymmetric = (data.type === 'point-only' || data.type === 'both');
+
+      if (angle === 180) {
+        if (isPointSymmetric) {
+          label.innerHTML = '🎉 <span class="text-emerald-400 font-extrabold text-base">180度まわしてぴったり重なったよ！(点対称)</span>';
+          // ぴったりスナップ効果音
+          playSound('correct');
+        } else {
+          label.innerHTML = '⚠️ 180度まわしましたが、<span class="text-rose-400 font-bold">形が重なりません</span>';
+        }
+      } else if (angle === 360 || angle === 0) {
+        label.innerText = '元の位置に戻りました (360度回転)';
+      } else {
+        label.innerText = `${angle}度まわしています。180度で重なるかな？`;
+      }
+    }
+
+    // 指定の角度にピタッと合わせるショートカット
+    function snapToAngle(angle) {
+      playSound('click');
+      const slider = document.getElementById('rotate-slider');
+      slider.value = angle;
+      
+      // トランジションを一旦つけて滑らかにスナップさせる
+      const rotateLayer = document.getElementById('theater-rotate-layer');
+      rotateLayer.style.transition = 'transform 0.4s ease-out';
+      
+      handleRotateSlider(angle);
+    }
+
+    // 自動で180度まわすアニメーション
+    function animateRotate180() {
+      playSound('click');
+      resetSimulatorStates();
+      isRotateActive = true;
+
+      const label = document.getElementById('simulator-label');
+      label.innerText = '自動で180度まわしています...';
+
+      document.getElementById('theater-center-point').classList.remove('opacity-0');
+      const rotateLayer = document.getElementById('theater-rotate-layer');
+      const slider = document.getElementById('rotate-slider');
+
+      // トランジションをON
+      rotateLayer.style.transition = 'transform 1.2s cubic-bezier(0.4, 0, 0.2, 1)';
+      
+      // スライダーのつまみアニメーション連動
+      let startAngle = 0;
+      const targetAngle = 180;
+      const startTime = performance.now();
+      const duration = 1200;
+
+      function updateSliderFrame(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        // イージング
+        const easeProgress = 1 - Math.pow(1 - progress, 3);
+        const currentAngle = Math.round(startAngle + (targetAngle - startAngle) * easeProgress);
+        
+        slider.value = currentAngle;
+        document.getElementById('rotate-degree-label').innerText = currentAngle;
+        
+        if (progress < 1) {
+          requestAnimationFrame(updateSliderFrame);
+        }
+      }
+      requestAnimationFrame(updateSliderFrame);
+
+      setTimeout(() => {
+        rotateLayer.style.transform = 'rotate(180deg)';
+        
+        setTimeout(() => {
+          const isCorrect = (alphabetData[currentTheaterLetter].type === 'point-only' || alphabetData[currentTheaterLetter].type === 'both');
+          if (isCorrect) {
+            label.innerHTML = '🎉 <span class="text-emerald-400 font-extrabold text-base">ぴったり重なりました！ (点対称)</span>';
+            playSound('correct');
+          } else {
+            label.innerText = '上下が逆さまになり重なりません';
+            playSound('incorrect');
+          }
+        }, 1200);
+      }, 50);
+    }
+
+
+    // 起動時
+    window.onload = function() {
+      resetGame(true); // シャッフルして開始
+    };
+  </script>
+</body>
+</html>
